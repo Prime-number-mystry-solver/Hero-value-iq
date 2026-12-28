@@ -5,3 +5,4 @@ weasyprint
 fpdf2
 folium
 streamlit-folium
+streamlit-js-eval
