@@ -26,14 +26,12 @@ st.markdown("""
 
 /* --- Responsive UI: Laptop, Tablet & Mobile --- */
 @media (min-width: 1025px) {
-    /* Laptop / Desktop: Spacious & Sharp */
     .block-container { max-width: 1400px; padding: 1.5rem 2.5rem !important; }
     .hero-header h1 { font-size: 1.75rem !important; }
     div[data-testid="stMetricValue"] { font-size: 1.65rem !important; }
 }
 
 @media (min-width: 768px) and (max-width: 1024px) {
-    /* Tablet: Balanced 2-column Grid */
     .block-container { padding: 1rem 1.2rem !important; }
     .hero-header { padding: 1rem 1.2rem !important; }
     .hero-header h1 { font-size: 1.4rem !important; }
@@ -48,7 +46,6 @@ st.markdown("""
 }
 
 @media (max-width: 767px) {
-    /* Mobile: Clean, Compact & Thumb-friendly */
     .block-container { padding: 0.6rem 0.7rem !important; }
     .hero-header { padding: 0.85rem 1rem !important; border-radius: 10px !important; }
     .hero-header h1 { font-size: 1.15rem !important; line-height: 1.3 !important; }
@@ -65,7 +62,6 @@ st.markdown("""
         font-size: 0.9rem !important;
     }
 }
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -204,7 +200,6 @@ def get_static_map_bytes(lat, lon, token):
         pass
     return None
 
-
 @st.cache_data(show_spinner=False, ttl=1800)
 def fetch_area_busyness(lat, lon, radius_m=1500):
     endpoints = [
@@ -279,10 +274,8 @@ def fetch_bhuvan_villages(village_name, token):
     except Exception as e:
         return [], f"Connection error: {e}"
 
-
 @st.cache_data(show_spinner=False, ttl=3600)
 def fetch_bhuvan_city_mohalla(query_text, token):
-    # Bhuvan City / Locality / Place search candidates
     endpoints = [
         "https://bhuvan-app1.nrsc.gov.in/api/api_proximity/curl_city_geocode.php",
         "https://bhuvan-app1.nrsc.gov.in/api/api_proximity/curl_place_geocode.php",
@@ -310,7 +303,7 @@ def fetch_bhuvan_city_mohalla(query_text, token):
                 pass
     return [], "City/Mohalla endpoint ne data nahi diya (ya token/account mein sirf Village API enabled hai).", None
 
-# --- Overpass API Nearby Infrastructure (Schools, Post Office, Roads, Buildings) ---
+# --- Overpass API Nearby Infrastructure ---
 @st.cache_data(show_spinner=False, ttl=1800)
 def fetch_overpass_infra(lat, lon, radius_m=2000):
     endpoints = [
@@ -366,7 +359,7 @@ def fetch_overpass_infra(lat, lon, radius_m=2000):
             last_err = f"{ep} -> {e}"
     return None, last_err or "All Overpass servers busy"
 
-# --- Folium Map Builder (CartoDB positron + Esri Satellite View) ---
+# --- Folium Map Builder ---
 def build_folium_map(lat, lon, label, popup_html, infra=None, radius_m=2000):
     m = folium.Map(location=[lat, lon], zoom_start=14, tiles="CartoDB positron", control_scale=True)
     folium.TileLayer(
@@ -413,13 +406,10 @@ def build_folium_map(lat, lon, label, popup_html, infra=None, radius_m=2000):
     return m
 
 # --- PDF Report Generator ---
-
 def pdf_safe(val):
     s = hi_to_en(str(val or ""))
     s = s.replace("₹", "Rs. ")
     return s.encode("ascii", "ignore").decode("ascii").strip()
-
-
 
 def build_valuation_pdf(
     loc_en, ward_en, dist_en, lat, lon, rate_label, length, width, unit,
@@ -653,11 +643,9 @@ with tab_val:
     ward_en = hi_to_en(clean_place(ward_area_val))
     dist_en = hi_to_en(clean_place(district)) or "Lucknow"
 
-    # --- Smart Per-km Distance Hike ---
     auto_metro_pct, metro_dist_lbl = dist_hike_from_text(lm['metro'], max_hike=15)
     auto_nh_pct, nh_dist_lbl = dist_hike_from_text(lm['highway'], max_hike=12)
 
-    # --- Building / Floors & Age Depreciation ---
     with st.expander("🏗️ Building Construction, Floors & Age (Ghar ki Value Jodein)", expanded=False):
         cb1, cb2, cb3, cb4 = st.columns(4)
         with cb1:
@@ -675,7 +663,6 @@ with tab_val:
     dep_pct = min(60, bldg_age * 1.2) if num_floors > 0 else 0.0
     net_bldg_val = gross_bldg_val * (1.0 - dep_pct / 100.0)
 
-    # Re-apply smart per-km auto hike if user kept checkbox enabled
     smart_metro_pct = auto_metro_pct if has_metro else 0
     smart_nh_pct = auto_nh_pct if has_nh else 0
     smart_total_pct = smart_metro_pct + smart_nh_pct + land_pct + (10 if corner else 0)
@@ -683,7 +670,6 @@ with tab_val:
     land_fmv = base_val * (1.0 + smart_total_pct / 100.0)
     fmv = land_fmv + net_bldg_val
 
-    # Live Area Busyness & Growth Score
     busy = fetch_area_busyness(lat, lon, radius_m=1500)
     bs1, bs2, bs3, bs4 = st.columns(4)
     bs1.metric("Area Busyness Score", f"{busy['score']} / 100", busy['tag'])
@@ -729,7 +715,6 @@ with tab_val:
         mime="application/pdf", type="primary", use_container_width=True
     )
 
-
     st.code(f"{loc_en}, {ward_en}, {dist_en} | Lat: {lat:.6f}, Lon: {lon:.6f} | {src_info}")
 
     f_map_val = build_folium_map(
@@ -764,7 +749,6 @@ with tab_bhuvan:
         if err:
             st.warning(f"Bhuvan Info: {err}")
         if not items:
-            # Fallback to Mapbox so Mohalla/City search still works smoothly on Map & Overpass
             f_lat, f_lon, f_src = resolve_lat_lon(v_name, "", d_filter or "Lucknow", mb_token)
             st.info(f"Fallback Geocoder used ({f_src}) -> Lat: {f_lat:.4f}, Lon: {f_lon:.4f}")
             with st.spinner(f"{radius_m}m radius mein Schools, Post Offices, Roads & Buildings fetch ho rahe hain..."):
@@ -847,9 +831,8 @@ with tab_bhuvan:
             )
             st_folium(f_map_bhuvan, width=None, height=480, returned_objects=[])
 
-
 # ==========================================
-# TAB 3: BANK / LOAN SHEET (TOP TAB)
+# TAB 3: BANK / LOAN SHEET
 # ==========================================
 with tab_bank:
     st.markdown("### 🏦 Bank / Loan Sheet (Uses Current Valuation Data)")
@@ -857,7 +840,6 @@ with tab_bank:
     col_bank_in, col_bank_out = st.columns([1.1, 1.2])
     with col_bank_in:
         hc_pct = st.slider("Haircut (%)", 0, 30, 10, step=1)
-        # RBI Auto LTV Slab
         rbi_auto_ltv = 90 if fmv <= 30e5 else (80 if fmv <= 75e5 else 75)
         st.caption(f"RBI Max LTV Slab (for ₹{fmv/1e5:,.2f}L): **{rbi_auto_ltv}%** (Stamp Duty excluded)")
         ltv_p = st.slider("LTV (%)", 50, 90, rbi_auto_ltv, step=5)
@@ -891,135 +873,7 @@ with tab_bank:
             mime="application/pdf", use_container_width=True
         )
 
-
-
-
 # --- IndiaPropertyRegister API Functions ---
-IPR_API_KEY = "ipr_nMsNfrdPaZdFgoZeTDIIIh--WrQV81pw"
-
-@st.cache_data(show_spinner=False, ttl=3600)
-def ipr_search(query, api_key=IPR_API_KEY):
-    try:
-        r = requests.get(
-            "https://indiapropertyregister.com/api/v1/search",
-            params={"q": query},
-            headers={"Authorization": f"Bearer {api_key}"},
-            timeout=15
-        )
-        if r.status_code == 200:
-            return {"ok": True, "data": r.json()}
-        return {"ok": False, "error": f"HTTP {r.status_code}: {r.text[:200]}"}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
-
-@st.cache_data(show_spinner=False, ttl=3600)
-def ipr_village_details(village_id, api_key=IPR_API_KEY):
-    try:
-        r = requests.get(
-            f"https://indiapropertyregister.com/api/v1/village/{village_id}",
-            headers={"Authorization": f"Bearer {api_key}"},
-            timeout=20
-        )
-        if r.status_code == 200:
-            return {"ok": True, "data": r.json()}
-        return {"ok": False, "error": f"HTTP {r.status_code}: {r.text[:200]}"}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
-
-def _extract_ipr_items(payload):
-    if isinstance(payload, list) and payload and isinstance(payload[0], dict):
-        return payload
-    if isinstance(payload, dict):
-        for k in ("results", "data", "villages", "items", "records", "hits", "locations", "matches"):
-            val = payload.get(k)
-            if isinstance(val, list) and val and isinstance(val[0], dict):
-                return val
-        for val in payload.values():
-            found = _extract_ipr_items(val)
-            if found:
-                return found
-    return []
-
-def _pick_field(d, keys, default=""):
-    for k in keys:
-        if k in d and d[k] not in (None, ""):
-            return str(d[k])
-    return default
-
-def _build_ipr_pdf(village_label, ddata):
-    """Build a safe, full PDF with explicit left margin & width to avoid FPDF horizontal space errors."""
-    pdf = FPDF()
-    pdf.set_margins(10, 10, 10)
-    pdf.set_auto_page_break(auto=True, margin=14)
-    pdf.add_page()
-    W = 190  # 210mm A4 width - 10mm left - 10mm right
-
-    # Header
-    pdf.set_fill_color(15, 23, 42)
-    pdf.rect(0, 0, 210, 24, 'F')
-    pdf.set_text_color(255, 255, 255)
-    pdf.set_font('Helvetica', 'B', 13)
-    pdf.set_xy(10, 6)
-    pdf.cell(W, 7, 'Hero ValueIQ - Registry / Khasra / Village Full Report', ln=True)
-    pdf.set_font('Helvetica', '', 8.5)
-    pdf.set_x(10)
-    pdf.cell(W, 5, f'Village: {pdf_safe(str(village_label))[:75]} | Date: {datetime.now().strftime("%d-%b-%Y %H:%M")}', ln=True)
-
-    pdf.set_text_color(15, 23, 42)
-    pdf.set_xy(10, 28)
-
-    def _safe_multi(text, h=5.0):
-        pdf.set_x(10)
-        clean = pdf_safe(str(text)).replace('\n', ' ')
-        # Break super long unbroken tokens (like URLs/hashes) so FPDF never overflows
-        if len(clean) > 120 and ' ' not in clean:
-            clean = ' '.join(clean[i:i+90] for i in range(0, len(clean), 90))
-        pdf.multi_cell(W, h, clean)
-
-    def _write_kv(title, obj):
-        pdf.set_x(10)
-        pdf.set_font('Helvetica', 'B', 10.5)
-        pdf.set_fill_color(241, 245, 249)
-        pdf.cell(W, 7, pdf_safe(title), ln=True, fill=True)
-        pdf.set_font('Helvetica', '', 9)
-        if isinstance(obj, dict):
-            for k, v in obj.items():
-                if not isinstance(v, (dict, list)) and v not in (None, ""):
-                    _safe_multi(f"{str(k).replace('_', ' ').title()}: {v}", h=5.2)
-        pdf.ln(2)
-
-    if isinstance(ddata, dict):
-        _write_kv("1. Village & Basic Summary", ddata)
-
-        sec_idx = 2
-        for k, v in ddata.items():
-            if isinstance(v, dict) and v:
-                _write_kv(f"{sec_idx}. {str(k).replace('_', ' ').title()}", v)
-                sec_idx += 1
-
-        for k, v in ddata.items():
-            if isinstance(v, list) and v:
-                pdf.set_x(10)
-                pdf.set_font('Helvetica', 'B', 10.5)
-                pdf.set_fill_color(241, 245, 249)
-                pdf.cell(W, 7, f"{sec_idx}. {pdf_safe(str(k).replace('_', ' ').title())} ({len(v)} Records)", ln=True, fill=True)
-                pdf.set_font('Helvetica', '', 8.2)
-                for idx_row, item in enumerate(v[:150], start=1):
-                    if isinstance(item, dict):
-                        row_txt = " | ".join([f"{rk}: {rv}" for rk, rv in item.items() if rv not in (None, "", [], {})])
-                    else:
-                        row_txt = str(item)
-                    _safe_multi(f"{idx_row}. {row_txt}", h=4.8)
-                pdf.ln(2)
-                sec_idx += 1
-    else:
-        pdf.set_font('Helvetica', '', 9)
-        _safe_multi(str(ddata), h=5.0)
-
-    return bytes(pdf.output())
-
-
-# --- IndiaPropertyRegister API Functions (Full Docs Implementation) ---
 IPR_API_KEY = "ipr_nMsNfrdPaZdFgoZeTDIIIh--WrQV81pw"
 IPR_BASE = "https://indiapropertyregister.com"
 
@@ -1036,278 +890,4 @@ def _ipr_get(path, params=None):
             return {"ok": True, "data": r.json()}
         return {"ok": False, "error": f"HTTP {r.status_code}: {r.text[:220]}"}
     except Exception as e:
-        return {"ok": False, "error": str(e)}
-
-def _build_ipr_pdf(title_label, ddata):
-    import importlib, ipr_khatauni_pdf
-    importlib.reload(ipr_khatauni_pdf)
-    return ipr_khatauni_pdf.build_stylish_khatauni_pdf(title_label, ddata)
-
-def _old_unused_ipr_pdf(title_label, ddata):
-    """FPDF-safe report generator (fixed width & left margin)."""
-    pdf = FPDF()
-    pdf.set_margins(10, 10, 10)
-    pdf.set_auto_page_break(auto=True, margin=14)
-    pdf.add_page()
-    W = 190
-
-    pdf.set_fill_color(15, 23, 42)
-    pdf.rect(0, 0, 210, 24, 'F')
-    pdf.set_text_color(255, 255, 255)
-    pdf.set_font('Helvetica', 'B', 13)
-    pdf.set_xy(10, 6)
-    pdf.cell(W, 7, 'Hero ValueIQ - India Property Register Report', ln=True)
-    pdf.set_font('Helvetica', '', 8.5)
-    pdf.set_x(10)
-    pdf.cell(W, 5, f'{pdf_safe(str(title_label))[:80]} | Date: {datetime.now().strftime("%d-%b-%Y %H:%M")}', ln=True)
-
-    pdf.set_text_color(15, 23, 42)
-    pdf.set_xy(10, 28)
-
-    def _sm(text, h=4.8):
-        pdf.set_x(10)
-        clean = pdf_safe(str(text)).replace('\n', ' ')
-        if len(clean) > 120 and ' ' not in clean:
-            clean = ' '.join(clean[i:i+90] for i in range(0, len(clean), 90))
-        pdf.multi_cell(W, h, clean)
-
-    def _write_obj(heading, obj):
-        pdf.set_x(10)
-        pdf.set_font('Helvetica', 'B', 10)
-        pdf.set_fill_color(241, 245, 249)
-        pdf.cell(W, 6.5, pdf_safe(heading)[:95], ln=True, fill=True)
-        pdf.set_font('Helvetica', '', 8.5)
-        if isinstance(obj, dict):
-            for k, v in obj.items():
-                if not isinstance(v, (dict, list)) and v not in (None, ""):
-                    _sm(f"{str(k).replace('_', ' ').title()}: {v}", h=4.8)
-        pdf.ln(1.5)
-
-    if isinstance(ddata, dict):
-        _write_obj("1. Summary Details", ddata)
-        sec = 2
-        for k, v in ddata.items():
-            if isinstance(v, dict) and v:
-                _write_obj(f"{sec}. {str(k).replace('_', ' ').title()}", v)
-                sec += 1
-        for k, v in ddata.items():
-            if isinstance(v, list) and v:
-                pdf.set_x(10)
-                pdf.set_font('Helvetica', 'B', 10)
-                pdf.set_fill_color(241, 245, 249)
-                pdf.cell(W, 6.5, f"{sec}. {pdf_safe(str(k).replace('_', ' ').title())} ({len(v)} Records)", ln=True, fill=True)
-                pdf.set_font('Helvetica', '', 8)
-                for idx_r, row in enumerate(v[:120], 1):
-                    if isinstance(row, dict):
-                        txt = " | ".join(f"{rk}: {rv}" for rk, rv in row.items() if rv not in (None, "", [], {}) and not isinstance(rv, (dict, list)))
-                    else:
-                        txt = str(row)
-                    _sm(f"{idx_r}. {txt}", h=4.5)
-                pdf.ln(1.5)
-                sec += 1
-    else:
-        _sm(str(ddata))
-
-    return bytes(pdf.output())
-
-# --- TAB 2: Registry & Sale Deeds (Dynamic - User Input Only) ---
-with tab_reg:
-    st.subheader("🏛️ India Property Register (खसरा • खतौनी • सर्कल रेट • मालिक • बिकी ज़मीन)")
-    st.caption("क्रेडिट बचाने के लिए API कॉल केवल तभी होगी जब आप Search / Load बटन दबाएंगे।")
-
-    mode = st.radio(
-        "क्या निकालना है?",
-        [
-            "1️⃣ गाँव से पूरा रिकॉर्ड (Circle Rate + Deeds + Cases)",
-            "2️⃣ खसरा / प्लॉट नंबर से डायरेक्ट (1-Call Lookup)",
-            "3️⃣ व्यक्ति के नाम से (Owner Name Search)",
-            "4️⃣ रजिस्ट्री पार्टी के नाम से (Sale Deeds Search)",
-            "5️⃣ शहरी (Urban) — 1-Tap प्रॉपर्टी / हाउस टैक्स ID (PTIN)"
-        ],
-        horizontal=False,
-        key="ipr_mode_sel"
-    )
-
-    # ---------- MODE 1: VILLAGE SEARCH ----------
-    if mode.startswith("1"):
-        vc1, vc2 = st.columns([2.2, 1])
-        with vc1:
-            vq = st.text_input("गाँव का नाम + जिला / राज्य", value="", placeholder="जैसे: Rampur Jaunpur UP", key="ipr_vq")
-        with vc2:
-            st.write("")
-            btn_vs = st.button("🔍 गाँव खोजें", use_container_width=True, type="primary", key="btn_ipr_vs")
-
-        if btn_vs and vq.strip():
-            with st.spinner("सही LGD कोड के साथ गाँव खोज रहे हैं..."):
-                st.session_state["ipr_v_search"] = _ipr_get("/api/v1/search", {"q": vq.strip(), "limit": 20})
-
-        if "ipr_v_search" in st.session_state:
-            sres = st.session_state["ipr_v_search"]
-            if not sres["ok"]:
-                st.error(sres["error"])
-            else:
-                villages = sres["data"].get("villages", [])
-                if not villages:
-                    st.warning("कोई गाँव नहीं मिला। जिला/राज्य साथ लिखकर फिर से खोजें।")
-                else:
-                    v_map = {}
-                    rows = []
-                    for v in villages:
-                        lgd = v.get("lgd")
-                        name = v.get("name", "")
-                        tehsil = v.get("tehsil", "")
-                        dist = v.get("district", "")
-                        state = v.get("state", "")
-                        rows.append({"Village": name, "Tehsil": tehsil, "District": dist, "State": state, "LGD": lgd})
-                        if lgd:
-                            v_map[f"{name} — {tehsil}, {dist}, {state} (LGD: {lgd})"] = lgd
-
-                    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-                    sel_v = st.selectbox("अपना गाँव चुनें (LGD के साथ):", list(v_map.keys()), key="ipr_sel_lgd")
-                    lgd_code = v_map[sel_v]
-
-                    ac1, ac2, ac3, ac4 = st.columns(4)
-                    with ac1:
-                        if st.button("💰 सर्कल रेट", use_container_width=True):
-                            st.session_state["ipr_out"] = ("Circle Rates - " + sel_v, _ipr_get(f"/api/v1/village/{lgd_code}/rates"))
-                    with ac2:
-                        if st.button("📜 बिकी ज़मीन (Deeds)", use_container_width=True):
-                            st.session_state["ipr_out"] = ("Village Deeds - " + sel_v, _ipr_get(f"/api/v1/village/{lgd_code}/deeds"))
-                    with ac3:
-                        if st.button("🔁 दाखिल-खारिज (Mutations)", use_container_width=True):
-                            st.session_state["ipr_out"] = ("Mutations - " + sel_v, _ipr_get(f"/api/v1/village/{lgd_code}/mutations"))
-                    with ac4:
-                        if st.button("⚖️ कोर्ट केस (RCCMS)", use_container_width=True):
-                            st.session_state["ipr_out"] = ("Revenue Cases - " + sel_v, _ipr_get(f"/api/v1/village/{lgd_code}/revenue-cases"))
-
-                    kc1, kc2 = st.columns([2, 1])
-                    with kc1:
-                        khata_no = st.text_input("खतौनी / खाता नंबर", value="", placeholder="जैसे: 00125", key="ipr_khata_in")
-                    with kc2:
-                        st.write("")
-                        if st.button("📖 खतौनी निकालें", use_container_width=True) and khata_no.strip():
-                            st.session_state["ipr_out"] = (f"Khata {khata_no} - {sel_v}", _ipr_get(f"/api/v1/village/{lgd_code}/khata", {"no": khata_no.strip()}))
-
-    # ---------- MODE 2: 1-CALL PLOT / KHASRA LOOKUP ----------
-    elif mode.startswith("2"):
-        pc1, pc2, pc3, pc4 = st.columns([1.6, 1.1, 0.8, 1])
-        with pc1:
-            p_vil = st.text_input("गाँव का नाम (या LGD)", value="", placeholder="गाँव का नाम", key="ipr_p_vil")
-        with pc2:
-            p_dist = st.text_input("जिला", value="", placeholder="जैसे: Jaunpur", key="ipr_p_dist")
-        with pc3:
-            p_state = st.text_input("राज्य", value="", placeholder="जैसे: UP", key="ipr_p_state")
-        with pc4:
-            p_no = st.text_input("खसरा / गटा नं.", value="", placeholder="जैसे: 123", key="ipr_p_no")
-
-        if st.button("🚀 1-Call में पूरी खसरा-खतौनी + मालिक + रेट निकालें", type="primary", use_container_width=True) and p_vil.strip() and p_no.strip():
-            params = {"village": p_vil.strip(), "plot": p_no.strip()}
-            if p_dist.strip(): params["district"] = p_dist.strip()
-            if p_state.strip(): params["state"] = p_state.strip()
-            with st.spinner("एक ही कॉल में पूरा रिकॉर्ड ला रहे हैं..."):
-                st.session_state["ipr_out"] = (f"Plot {p_no} - {p_vil}", _ipr_get("/api/v1/plot/lookup", params))
-
-    # ---------- MODE 3: OWNER NAME SEARCH ----------
-    elif mode.startswith("3"):
-        oc1, oc2 = st.columns([2.2, 1])
-        with oc1:
-            o_name = st.text_input("व्यक्ति का नाम (3+ अक्षर)", value="", placeholder="जैसे: Ram Kumar", key="ipr_o_name")
-        with oc2:
-            o_state = st.text_input("State (UP के लिए 9)", value="", placeholder="जैसे: 9 या UP", key="ipr_o_state")
-        if st.button("👤 नाम से खसरा/खतौनी खोजें", type="primary", use_container_width=True) and len(o_name.strip()) >= 3:
-            params = {"name": o_name.strip(), "limit": 50}
-            if o_state.strip(): params["state"] = o_state.strip()
-            with st.spinner("नाम से सभी प्लॉट और प्रॉपर्टी खोज रहे हैं..."):
-                st.session_state["ipr_out"] = (f"Owner Search - {o_name}", _ipr_get("/api/v1/owners/search", params))
-
-    # ---------- MODE 4: DEEDS BY PARTY NAME ----------
-    elif mode.startswith("4"):
-        dc1, dc2 = st.columns([2.2, 1])
-        with dc1:
-            d_name = st.text_input("खरीदार / विक्रेता का नाम (4+ अक्षर)", value="", placeholder="जैसे: Ramesh Kumar", key="ipr_d_name")
-        with dc2:
-            d_state = st.text_input("State (UP के लिए 9)", value="", placeholder="जैसे: 9 या UP", key="ipr_d_state")
-        if st.button("📜 रजिस्ट्री / बिकी ज़मीन खोजें", type="primary", use_container_width=True) and len(d_name.strip()) >= 4:
-            params = {"name": d_name.strip(), "limit": 50}
-            if d_state.strip(): params["state"] = d_state.strip()
-            with st.spinner("बिकी/खरीदी गई रजिस्ट्री खोज रहे हैं..."):
-                st.session_state["ipr_out"] = (f"Deeds Party - {d_name}", _ipr_get("/api/v1/deeds/search", params))
-
-
-    # ---------- MODE 5: URBAN 1-TAP (TAX / PTIN ID) ----------
-    else:
-        u1, u2 = st.columns([1.8, 1])
-        with u1:
-            u_tax = st.text_input("Property ID / House Tax / PTIN No.", value="", placeholder="जैसे: 1010132899", key="ipr_u_tax_main")
-        with u2:
-            u_state = st.text_input("राज्य कोड (UP=9)", value="9", placeholder="9", key="ipr_u_state_main")
-        if st.button("🚀 1-Tap शहरी प्रॉपर्टी डिटेल निकालें (₹0.40)", type="primary", use_container_width=True, key="btn_ipr_urban_main") and u_tax.strip():
-            with st.spinner("शहरी प्रॉपर्टी रिकॉर्ड ला रहे हैं..."):
-                st.session_state["ipr_out"] = (
-                    f"Urban Property {u_tax.strip()}",
-                    _ipr_get("/api/v1/tax/lookup", {"id": u_tax.strip(), "state": u_state.strip() or "9"})
-                )
-
-    # ---------- SHARED RESULT DISPLAY + SAFE PDF DOWNLOAD ----------
-    if "ipr_out" in st.session_state:
-        lbl, out = st.session_state["ipr_out"]
-        st.divider()
-        if not out["ok"]:
-            st.error(out["error"])
-        else:
-            ddata = out["data"]
-            st.success(f"✅ रिकॉर्ड मिल गया: {lbl}")
-            try:
-                import importlib, ipr_khatauni_pdf; importlib.reload(ipr_khatauni_pdf); pdf_b = ipr_khatauni_pdf.build_stylish_khatauni_pdf(lbl, ddata)
-                safe_fn = "".join(c if c.isalnum() else "_" for c in lbl)[:45]
-                st.download_button(
-                    "📄 Download Full Report (PDF)",
-                    data=pdf_b,
-                    file_name=f"IPR_{safe_fn}.pdf",
-                    mime="application/pdf",
-                    type="primary",
-                    use_container_width=True
-                )
-            except Exception as e:
-                st.error(f"PDF Error: {e}")
-
-            if isinstance(ddata, dict):
-                scalars = [(k, v) for k, v in ddata.items() if not isinstance(v, (dict, list)) and v not in (None, "")]
-                if scalars:
-                    cols = st.columns(2)
-                    for i, (k, v) in enumerate(scalars):
-                        cols[i % 2].metric(str(k).replace("_", " ").title(), str(v))
-                for k, v in ddata.items():
-                    if isinstance(v, list) and v:
-                        st.markdown(f"**{str(k).replace('_', ' ').title()} ({len(v)} Records)**")
-                        if isinstance(v[0], dict):
-                            st.dataframe(pd.DataFrame(v), use_container_width=True, hide_index=True)
-                        else:
-                            st.write(v)
-                    elif isinstance(v, dict) and v:
-                        st.markdown(f"**{str(k).replace('_', ' ').title()}**")
-                        st.json(v)
-
-                                    with st.expander("Raw JSON Response", expanded=False):
-                st.json(ddata)
-
-    # Always visible inside Registry & Sale Deeds tab (with auto LGD/Area if fetched)
-    _auto_lgd = ""
-    _auto_area = 100.0
-    if "ipr_out" in st.session_state and st.session_state["ipr_out"][1].get("ok"):
-        _d = st.session_state["ipr_out"][1].get("data")
-        if isinstance(_d, dict):
-            _vil = _d.get("village")
-            if isinstance(_vil, dict):
-                _auto_lgd = _vil.get("lgd", "")
-            if _d.get("area_sqm"):
-                try:
-                    _auto_area = float(_d.get("area_sqm"))
-                except Exception:
-                    _auto_area = 100.0
-    import ipr_module
-    ipr_module.render_market_rate_deeds_section(
-        lgd_code=_auto_lgd,
-        fallback_circle_rate=0.0,
-        plot_area_sqm=_auto_area,
-    )
+        return {"ok": False,
