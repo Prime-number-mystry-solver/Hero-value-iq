@@ -1288,7 +1288,26 @@ with tab_reg:
                         st.markdown(f"**{str(k).replace('_', ' ').title()}**")
                         st.json(v)
 
-            with st.expander("Raw JSON Response", expanded=False):
+                        with st.expander("Raw JSON Response", expanded=False):
                 st.json(ddata)
-import ipr_module
-ipr_module.render_market_rate_deeds_section(lgd_code="", fallback_circle_rate=0.0, plot_area_sqm=100.0)
+
+    # Always visible inside Registry & Sale Deeds tab (with auto LGD/Area if fetched)
+    _auto_lgd = ""
+    _auto_area = 100.0
+    if "ipr_out" in st.session_state and st.session_state["ipr_out"][1].get("ok"):
+        _d = st.session_state["ipr_out"][1].get("data")
+        if isinstance(_d, dict):
+            _vil = _d.get("village")
+            if isinstance(_vil, dict):
+                _auto_lgd = _vil.get("lgd", "")
+            if _d.get("area_sqm"):
+                try:
+                    _auto_area = float(_d.get("area_sqm"))
+                except Exception:
+                    _auto_area = 100.0
+    import ipr_module
+    ipr_module.render_market_rate_deeds_section(
+        lgd_code=_auto_lgd,
+        fallback_circle_rate=0.0,
+        plot_area_sqm=_auto_area,
+    )
