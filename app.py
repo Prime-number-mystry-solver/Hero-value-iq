@@ -1290,3 +1290,5 @@ with tab_reg:
 
             with st.expander("Raw JSON Response", expanded=False):
                 st.json(ddata)
+import ipr_module
+ipr_module.render_market_rate_deeds_section(lgd_code="", fallback_circle_rate=0.0, plot_area_sqm=100.0)
