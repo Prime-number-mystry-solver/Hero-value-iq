@@ -890,4 +890,5 @@ def _ipr_get(path, params=None):
             return {"ok": True, "data": r.json()}
         return {"ok": False, "error": f"HTTP {r.status_code}: {r.text[:220]}"}
     except Exception as e:
-        return {"ok": False,
+        return {"ok": False, "error": f"HTTP {r.status_code}: {r.text[:220]}"}
+
