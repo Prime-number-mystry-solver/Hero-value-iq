@@ -542,7 +542,7 @@ def build_hindi_safe_ipr_pdf(title_label, ddata):
 def build_valuation_pdf(
     loc_en, ward_en, dist_en, lat, lon, rate_label, length, width, unit,
     area_sqm, base_rate, metro_pct, nh_pct, land_label, land_pct, corner,
-    eff_rate, fmv, lm, map_bytes
+    eff_rate, fmv, lm, map_bytes, mkt_info=None
 ):
     pdf = FPDF()
     pdf.add_page()
@@ -564,32 +564,52 @@ def build_valuation_pdf(
 
     pdf.ln(3)
     pdf.set_font('Helvetica', 'B', 11)
-    pdf.cell(0, 7, '2. Area & Valuation', ln=True)
+    pdf.cell(0, 7, '2. Area & Circle Rate Valuation', ln=True)
     pdf.set_font('Helvetica', '', 10)
     rows = [
         ('Dimensions', f'{length} x {width} ({unit})'),
         ('Area', f'{area_sqm:,.2f} sqm ({area_sqm/0.092903:,.1f} sqft)'),
-        ('Base Rate', f'Rs. {base_rate:,.0f} / sqm'),
+        ('Base Circle Rate', f'Rs. {base_rate:,.0f} / sqm'),
         ('Adjustments', f'Metro +{metro_pct}% | NH +{nh_pct}% | {pdf_safe(land_label)} ({land_pct:+d}%) | Corner {"+10%" if corner else "0%"}'),
-        ('Effective Rate', f'Rs. {eff_rate:,.0f} / sqm'),
-        ('Estimated Value', f'Rs. {fmv/1e5:,.2f} Lakhs (Rs. {fmv:,.0f})'),
+        ('Effective Circle Rate', f'Rs. {eff_rate:,.0f} / sqm'),
+        ('Est. Circle Rate Value', f'Rs. {fmv/1e5:,.2f} Lakhs (Rs. {fmv:,.0f})'),
     ]
     for k, v in rows:
         pdf.set_fill_color(241, 245, 249)
         pdf.cell(65, 7, pdf_safe(k), border=1, fill=True)
         pdf.cell(120, 7, pdf_safe(v), border=1, ln=True)
 
+    sec_no = 3
+    if mkt_info:
+        pdf.ln(3)
+        pdf.set_font('Helvetica', 'B', 11)
+        pdf.cell(0, 7, f'{sec_no}. Live Market Rate vs Circle Rate Comparison (99acres)', ln=True)
+        pdf.set_font('Helvetica', '', 10)
+        m_rows = [
+            ('Source Locality', f"{pdf_safe(mkt_info.get('locality', ''))} ({mkt_info.get('count', 0)} listings)"),
+            ('Live Market Median Rate', f"Rs. {mkt_info['med_sqft']:,.0f}/sqft | Rs. {mkt_info['med_sqm']:,.0f}/sqm"),
+            ('Total Value (Circle Rate)', f"Rs. {fmv/1e5:,.2f} Lakhs"),
+            ('Total Value (Market Rate)', f"Rs. {mkt_info['market_total']/1e5:,.2f} Lakhs"),
+            ('Market Premium vs Circle', f"{mkt_info['premium_pct']:+.1f}% (Rs. {mkt_info['diff_val']/1e5:+,.2f} Lakhs)"),
+        ]
+        for k, v in m_rows:
+            pdf.set_fill_color(224, 242, 254)
+            pdf.cell(65, 7, pdf_safe(k), border=1, fill=True)
+            pdf.cell(120, 7, pdf_safe(v), border=1, ln=True)
+        sec_no += 1
+
     pdf.ln(3)
     pdf.set_font('Helvetica', 'B', 11)
-    pdf.cell(0, 7, '3. Nearby Landmarks (within 4 km)', ln=True)
+    pdf.cell(0, 7, f'{sec_no}. Nearby Landmarks (within 4 km)', ln=True)
     pdf.set_font('Helvetica', '', 10)
     pdf.cell(0, 6, f"Metro: {pdf_safe(lm['metro']) or 'None'} | Highway: {pdf_safe(lm['highway']) or 'None'}", ln=True)
     pdf.cell(0, 6, f"Park: {pdf_safe(lm['park']) or 'None'} | Market: {pdf_safe(lm['market']) or 'None'}", ln=True)
+    sec_no += 1
 
     if map_bytes:
         pdf.ln(4)
         pdf.set_font('Helvetica', 'B', 11)
-        pdf.cell(0, 7, '4. Location Map View', ln=True)
+        pdf.cell(0, 7, f'{sec_no}. Location Map View', ln=True)
         tmp_img = '/tmp/val_map.png'
         with open(tmp_img, 'wb') as f:
             f.write(map_bytes)
@@ -861,11 +881,43 @@ with tab_val:
     l3.info(f"🌳 Park: {lm['park'] or 'None (<4km)'}")
     l4.info(f"🏬 Market: {lm['market'] or 'None (<4km)'}")
 
+    # --- Live 99acres Market Rate Comparison (from Tab 2 Scrappa Data) ---
+    mkt_info = None
+    if "scrappa_market_data" in st.session_state:
+        _sp = st.session_state["scrappa_market_data"]
+        _sdf = parse_scrappa_properties(_sp)
+        if not _sdf.empty:
+            _vr = _sdf["Rate (₹/sqft)"].dropna()
+            if not _vr.empty:
+                _msqft = float(_vr.median())
+                _msqm = _msqft * 10.7639
+                _mtotal = _msqm * area_sqm
+                _diff = _mtotal - fmv
+                _prem = ((_mtotal - fmv) / fmv * 100.0) if fmv > 0 else 0.0
+                mkt_info = {
+                    "locality": _sdf["Locality"].dropna().iloc[0] if not _sdf["Locality"].dropna().empty else loc_en,
+                    "count": _sp.get("data", {}).get("count", len(_sdf)),
+                    "med_sqft": _msqft,
+                    "med_sqm": _msqm,
+                    "market_total": _mtotal,
+                    "diff_val": _diff,
+                    "premium_pct": _prem,
+                }
+
+    if mkt_info:
+        st.markdown("### 🏙️ Circle Rate vs Live Market Rate (99acres)")
+        mc1, mc2, mc3 = st.columns(3)
+        mc1.metric("Circle Rate Value", f"₹{fmv/1e5:,.2f} Lakhs", f"₹{eff_rate:,.0f}/sqm")
+        mc2.metric("Live Market Value", f"₹{mkt_info['market_total']/1e5:,.2f} Lakhs", f"₹{mkt_info['med_sqm']:,.0f}/sqm")
+        mc3.metric("Market Premium", f"{mkt_info['premium_pct']:+.1f}%", f"₹{mkt_info['diff_val']/1e5:+,.2f} Lakhs")
+    else:
+        st.info("💡 Live Market Rate तुलना के लिए Tab 2 में जाकर एक बार **Fetch Live 99acres Market Rates** दबाएँ — वह डेटा अपने आप यहाँ और PDF रिपोर्ट में आ जाएगा।")
+
     map_bytes = get_static_map_bytes(lat, lon, mb_token)
     pdf_bytes = build_valuation_pdf(
         loc_en, ward_en, dist_en, lat, lon, rate_col_sel, length, width, unit,
         area_sqm, base_rate, metro_pct, nh_pct, landscape, land_pct, corner,
-        eff_rate, fmv, lm, map_bytes
+        eff_rate, fmv, lm, map_bytes, mkt_info=mkt_info
     )
     st.download_button(
         "📄 Download Valuation Report (PDF with Map)",
