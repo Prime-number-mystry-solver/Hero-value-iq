@@ -68,7 +68,7 @@ st.markdown("""
 st.markdown("""
 <div class="hero-header">
     <h1>🏛 Hero ValueIQ — Property & Village Intelligence</h1>
-    <p>IGRS Circle Rate Valuation • Mapbox Landmarks & PDF Reports • ISRO Bhuvan Census Geocoding • Overpass Infrastructure</p>
+    <p>IGRS Circle Rate Valuation • Live 99acres Market Rates • Mapbox Landmarks & PDF Reports • ISRO Bhuvan Census Geocoding</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -80,6 +80,7 @@ DEFAULT_BHUVAN_TOKEN = os.environ.get(
     "BHUVAN_TOKEN",
     "1993c1e24a5879302edcd81c57a53b4abd95cf4f"
 )
+DEFAULT_SCRAPPA_KEY = os.environ.get("SCRAPPA_API_KEY", "")
 
 # --- Hindi Font Helper for PDF (Fixes Box Characters □□□) ---
 HINDI_FONT_PATH = "/tmp/NotoSansDevanagari-Regular.ttf"
@@ -130,6 +131,52 @@ def num_val(v):
     if v is None or (isinstance(v, float) and pd.isna(v)): return None
     m = re.search(r'-?\d+(?:\.\d+)?', str(v).replace(',', ''))
     return float(m.group()) if m else None
+
+# --- Scrappa 99acres Live Market Rate Helpers ---
+def make_99acres_slug(locality: str, city: str, listing_mode: str = "all") -> str:
+    def _clean(s):
+        return re.sub(r"[^a-z0-9]+", "-", str(s).strip().lower()).strip("-")
+    loc_c = _clean(locality)
+    city_c = _clean(city)
+    prefix = "residential-land-in" if listing_mode == "plots" else "property-in"
+    if loc_c and city_c:
+        return f"{prefix}-{loc_c}-{city_c}-ffid"
+    if city_c:
+        return f"{prefix}-{city_c}-ffid"
+    return f"{prefix}-{loc_c}-ffid"
+
+def fetch_scrappa_99acres(api_key: str, slug: str, page: int = 1):
+    url = "https://scrappa.co/api/99acres/v1/search"
+    headers = {
+        "Accept": "application/json",
+        "X-API-KEY": api_key.strip(),
+    }
+    params = {"slug": slug.strip(), "page": int(page)}
+    r = requests.get(url, headers=headers, params=params, timeout=20)
+    r.raise_for_status()
+    return r.json()
+
+def parse_scrappa_properties(payload: dict) -> pd.DataFrame:
+    props = payload.get("data", {}).get("properties", [])
+    rows = []
+    for p in props:
+        pps = p.get("price_per_sqft")
+        rows.append({
+            "Project / Property": p.get("heading") or p.get("project"),
+            "Type": p.get("type", "-"),
+            "Builder": p.get("builder_name", "-"),
+            "Price": p.get("price", {}).get("label", "-"),
+            "Rate (₹/sqft)": pps,
+            "Rate (₹/sqm)": round(pps * 10.7639) if isinstance(pps, (int, float)) else None,
+            "Area Type": p.get("area_type", "-"),
+            "RERA": p.get("rera", "-"),
+            "Possession": p.get("possession", "-"),
+            "Locality": p.get("locality", "-"),
+            "Lat": p.get("latitude"),
+            "Lon": p.get("longitude"),
+            "URL": p.get("url"),
+        })
+    return pd.DataFrame(rows)
 
 # --- Mapbox Geocoding & Landmarks ---
 @st.cache_data(show_spinner=False)
@@ -372,7 +419,7 @@ def fetch_overpass_infra(lat, lon, radius_m=2000):
             last_err = f"{ep} -> {e}"
     return None, last_err or "All Overpass servers busy"
 
-# --- Folium Map Builder (CartoDB if key provided, else OpenStreetMap + Esri Satellite) ---
+# --- Folium Map Builder ---
 def build_folium_map(lat, lon, label, popup_html, infra=None, radius_m=2000):
     carto_key = os.environ.get("CARTO_API_KEY", "").strip()
     if carto_key:
@@ -431,7 +478,6 @@ def pdf_safe(val):
     return s.encode("ascii", "ignore").decode("ascii").strip()
 
 def build_hindi_safe_ipr_pdf(title_label, ddata):
-    """Generates PDF with real Hindi Unicode font (no boxes)."""
     font_file = _ensure_hindi_font()
     pdf = FPDF()
     pdf.set_margins(10, 10, 10)
@@ -643,6 +689,12 @@ with st.sidebar:
         type="password",
         help="Bhuvan token 24 ghante mein expire hota hai — naya token yahan paste karein."
     )
+    scrappa_key = st.text_input(
+        "Scrappa API Key (99acres Live)",
+        value=DEFAULT_SCRAPPA_KEY,
+        type="password",
+        help="scrappa.co se mili API Key dalein (ya Render Env mein SCRAPPA_API_KEY set karein)."
+    )
 
 # --- Main Tabs ---
 tab_val, tab_reg, tab_bank, tab_bhuvan = st.tabs([
@@ -830,7 +882,7 @@ with tab_val:
     st_folium(f_map_val, width=None, height=380, returned_objects=[])
 
 # ==========================================
-# TAB 2: REGISTRY & SALE DEEDS (5 MODES + HINDI PDF + REAL MARKET RATE)
+# TAB 2: REGISTRY & SALE DEEDS (5 MODES + HINDI PDF + REAL MARKET RATE + 99ACRES LIVE)
 # ==========================================
 with tab_reg:
     st.subheader("🏛️ India Property Register (खसरा • खतौनी • सर्कल रेट • मालिक • बिकी ज़मीन)")
@@ -1010,7 +1062,7 @@ with tab_reg:
             with st.expander("Raw JSON Response", expanded=False):
                 st.json(ddata)
 
-    # --- Always Visible Inside Registry & Sale Deeds Tab ---
+    # --- Real Market Rate & Loading (Nearby Sale Deeds) ---
     st.divider()
     st.subheader("📊 Real Market Rate & Loading (Nearby Sale Deeds)")
 
@@ -1118,6 +1170,58 @@ with tab_reg:
         if _res["sample_deeds"]:
             st.markdown(f"**Comparable Sale Deeds ({len(_res['sample_deeds'])} Records)**")
             st.dataframe(pd.DataFrame(_res["sample_deeds"]), use_container_width=True, hide_index=True)
+
+    # --- LIVE MARKET PRICE VS CIRCLE RATE (99ACRES VIA SCRAPPA) ---
+    st.divider()
+    st.subheader("🏙️ Live Market Price vs Circle Rate (99acres via Scrappa)")
+
+    _sc1, _sc2, _sc3 = st.columns([2, 2, 1])
+    with _sc1:
+        _scr_city = st.text_input("City", value=dist_en or "Lucknow", key="scr_city_in")
+    with _sc2:
+        _scr_loc = st.text_input("Locality / Mohalla", value="Gomti Nagar Extension", key="scr_loc_in")
+    with _sc3:
+        _scr_mode = st.selectbox("Listing Type", ["all", "plots"], key="scr_mode_in")
+
+    _scr_slug = make_99acres_slug(_scr_loc, _scr_city, _scr_mode)
+    st.caption(f"99acres Slug: `{_scr_slug}` (1 credit / request)")
+
+    if st.button("🔎 Fetch Live 99acres Market Rates", type="primary", use_container_width=True, key="btn_scr_fetch"):
+        if not scrappa_key.strip():
+            st.warning("Sidebar mein Scrappa API Key dalein (ya Render Environment mein SCRAPPA_API_KEY set karein).")
+        else:
+            with st.spinner("99acres se live listings aur ₹/Sqft rates la rahe hain..."):
+                try:
+                    _scr_resp = fetch_scrappa_99acres(scrappa_key, _scr_slug, page=1)
+                    st.session_state["scrappa_market_data"] = _scr_resp
+                except Exception as _se:
+                    st.error(f"Scrappa API Error: {_se}")
+
+    if "scrappa_market_data" in st.session_state:
+        _s_payload = st.session_state["scrappa_market_data"]
+        _s_df = parse_scrappa_properties(_s_payload)
+        _s_total = _s_payload.get("data", {}).get("count", len(_s_df))
+
+        if not _s_df.empty:
+            _valid_rates = _s_df["Rate (₹/sqft)"].dropna()
+            if not _valid_rates.empty:
+                _med_sqft = float(_valid_rates.median())
+                _med_sqm = _med_sqft * 10.7639
+                _sm1, _sm2, _sm3, _sm4 = st.columns(4)
+                _sm1.metric("Total Listings", f"{_s_total:,}")
+                _sm2.metric("Market Median (₹/sqft)", f"₹{_med_sqft:,.0f}")
+                _sm3.metric("Market Median (₹/sqm)", f"₹{_med_sqm:,.0f}")
+
+                _compare_circle = _circle_in if _circle_in > 0 else base_rate
+                if _compare_circle and _compare_circle > 0:
+                    _prem_pct = ((_med_sqm - _compare_circle) / _compare_circle) * 100
+                    _sm4.metric("vs Circle Rate", f"₹{_compare_circle:,.0f}/sqm", delta=f"{_prem_pct:+.1f}% Premium")
+                else:
+                    _sm4.metric("Min–Max (₹/sqft)", f"₹{_valid_rates.min():,.0f}–₹{_valid_rates.max():,.0f}")
+
+            st.dataframe(_s_df, use_container_width=True, hide_index=True)
+        else:
+            st.info("Is slug ke liye koi listing nahi mili. Locality ya City ka naam check karein.")
 
 # ==========================================
 # TAB 3: BANK / LOAN SHEET
