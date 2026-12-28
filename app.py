@@ -1288,7 +1288,7 @@ with tab_reg:
                         st.markdown(f"**{str(k).replace('_', ' ').title()}**")
                         st.json(v)
 
-                        with st.expander("Raw JSON Response", expanded=False):
+                                    with st.expander("Raw JSON Response", expanded=False):
                 st.json(ddata)
 
     # Always visible inside Registry & Sale Deeds tab (with auto LGD/Area if fetched)
