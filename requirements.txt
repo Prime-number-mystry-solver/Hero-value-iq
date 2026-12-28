@@ -3,3 +3,5 @@ requests
 pandas
 weasyprint
 fpdf2
+folium
+streamlit-folium
